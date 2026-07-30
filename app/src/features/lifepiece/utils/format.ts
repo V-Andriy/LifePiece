@@ -10,12 +10,16 @@ export function formatWorkTime(hours: number): string {
   return `${sign}${h}h ${String(m).padStart(2, "0")}m`;
 }
 
+/**
+ * Deterministic on both server and client. Intl output can differ between the
+ * Node and browser ICU builds, which produces React hydration mismatches.
+ */
 export function formatMoney(amount: number, withCents = true): string {
   const abs = Math.abs(amount);
-  const body = abs.toLocaleString("en-CA", {
-    minimumFractionDigits: withCents ? 2 : 0,
-    maximumFractionDigits: withCents ? 2 : 0,
-  });
+  const fixed = abs.toFixed(withCents ? 2 : 0);
+  const [whole, cents] = fixed.split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const body = cents ? `${grouped}.${cents}` : grouped;
   return `${amount < 0 ? "-" : ""}$${body}`;
 }
 
@@ -73,24 +77,42 @@ export function daysInMonth(key: string): number {
 
 export const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
+const WEEKDAY_NAMES = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
 export function formatLongDate(key: string): string {
-  return parseDateKey(key).toLocaleDateString("en-CA", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
+  const d = parseDateKey(key);
+  return `${WEEKDAY_NAMES[d.getDay()]}, ${MONTH_NAMES[d.getMonth()]} ${d.getDate()}`;
 }
 
 export function formatShortDate(key: string): string {
-  return parseDateKey(key).toLocaleDateString("en-CA", {
-    month: "short",
-    day: "numeric",
-  });
+  const d = parseDateKey(key);
+  return `${MONTH_NAMES[d.getMonth()].slice(0, 3)} ${d.getDate()}`;
 }
 
 export function formatMonthLabel(key: string): string {
-  return parseDateKey(key).toLocaleDateString("en-CA", {
-    month: "long",
-    year: "numeric",
-  });
+  const d = parseDateKey(key);
+  return `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
 }

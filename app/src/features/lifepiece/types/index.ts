@@ -43,6 +43,8 @@ export interface LifePieceAdapterInput {
  */
 export interface AllocationSlice {
   key: string;
+  /** Present when the slice can open a dataset spending-category drill-down. */
+  categoryKey?: SpendCategory;
   label: string;
   color: string;
   group: AllocationGroup;

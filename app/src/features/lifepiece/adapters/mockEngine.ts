@@ -44,6 +44,7 @@ import type {
 } from "../types";
 import {
   addDays,
+  addMonths,
   daysInMonth,
   formatLongDate,
   formatMonthLabel,
@@ -152,7 +153,7 @@ interface MonthlyPlan {
     meta: CategoryMeta;
     amountCad: number;
     hours: number;
-    provenance: "dataset" | "demo-assumption";
+    provenance: "dataset" | "demo-assumption" | "synthetic";
   }[];
   interestCad: number;
   interestHours: number;
@@ -164,11 +165,15 @@ interface MonthlyPlan {
 function buildMonthlyPlan(
   worker: DemoWorker,
   rate: number,
-  interestCad: number
+  interestCad: number,
+  plannedCardPaymentCad: number
 ): MonthlyPlan {
   const amounts = new Map<
     SpendCategory,
-    { amount: number; provenance: "dataset" | "demo-assumption" }
+    {
+      amount: number;
+      provenance: "dataset" | "demo-assumption" | "synthetic";
+    }
   >();
 
   // Recurring obligations are dataset facts.
@@ -187,6 +192,17 @@ function buildMonthlyPlan(
     amounts.set(cat, {
       amount: (prev?.amount ?? 0) + amount,
       provenance: prev?.provenance === "dataset" ? "dataset" : "demo-assumption",
+    });
+  }
+
+  // The card account is synthetic, but a planned principal payment is still a
+  // real claim on this month's work in the demo. Keeping it separate from
+  // interest lets the UI show the two costs independently.
+  if (plannedCardPaymentCad > 0) {
+    const prev = amounts.get("debt_payment");
+    amounts.set("debt_payment", {
+      amount: (prev?.amount ?? 0) + plannedCardPaymentCad,
+      provenance: "synthetic",
     });
   }
 
@@ -242,6 +258,7 @@ function buildShift(
   let cursor = 0;
   const push = (
     key: string,
+    categoryKey: SpendCategory | undefined,
     label: string,
     color: string,
     group: AllocationSlice["group"],
@@ -253,6 +270,7 @@ function buildShift(
     if (sliceHours <= 0.0005) return;
     slices.push({
       key,
+      categoryKey,
       label,
       color,
       group,
@@ -269,6 +287,7 @@ function buildShift(
   for (const c of plan.categories) {
     push(
       c.meta.key,
+      c.meta.key,
       c.meta.label,
       c.meta.color,
       c.meta.group,
@@ -279,6 +298,7 @@ function buildShift(
   }
   push(
     "interest",
+    undefined,
     "Card interest",
     INTEREST_COLOR,
     "interest",
@@ -293,9 +313,10 @@ function buildShift(
     const meta = CATEGORY_REGISTRY[e.category];
     push(
       `added-${e.id}`,
+      e.category,
       e.description.trim() ? e.description.trim() : `${meta.label} (added)`,
       meta.color,
-      "past-purchases",
+      meta.group,
       e.amountCad / rate,
       e.amountCad,
       "demo-assumption",
@@ -308,6 +329,7 @@ function buildShift(
   const stillYoursHours = Math.max(0, hours - committedHours);
   push(
     "still-yours",
+    undefined,
     "Still yours",
     STILL_YOURS_COLOR,
     "still-yours",
@@ -376,12 +398,44 @@ function buildCategoryRows(
   worker: DemoWorker,
   plan: MonthlyPlan,
   rate: number,
-  monthKey: string
+  monthKey: string,
+  addedExpenses: AddedExpense[]
 ): CategoryRowViewModel[] {
-  const monthLabels = ["April", "May", "June"];
-  return plan.categories.map((c) => {
+  const monthLabels = [-2, -1, 0].map((offset) =>
+    formatMonthLabel(addMonths(`${monthKey}-01`, offset)).split(" ")[0].slice(0, 3)
+  );
+  const categories = [...plan.categories];
+  for (const expense of addedExpenses) {
+    if (
+      monthKeyOf(expense.dateKey) === monthKey &&
+      !categories.some((category) => category.meta.key === expense.category)
+    ) {
+      categories.push({
+        meta: CATEGORY_REGISTRY[expense.category],
+        amountCad: 0,
+        hours: 0,
+        provenance: "demo-assumption",
+      });
+    }
+  }
+  categories.sort((a, b) => a.meta.order - b.meta.order);
+
+  return categories.map((c) => {
+    const additions = addedExpenses.filter(
+      (expense) =>
+        expense.category === c.meta.key &&
+        monthKeyOf(expense.dateKey) === monthKey
+    );
+    const addedAmount = additions.reduce(
+      (sum, expense) => sum + expense.amountCad,
+      0
+    );
+    const currentAmount = c.amountCad + addedAmount;
     const history = worker.monthlyHistory[c.meta.key];
-    const trend = (history ?? [c.amountCad, c.amountCad, c.amountCad]).map(
+    const trendAmounts: [number, number, number] = history
+      ? [history[0], history[1], currentAmount]
+      : [c.amountCad, c.amountCad, currentAmount];
+    const trend = trendAmounts.map(
       (amount, i) => ({
         label: monthLabels[i],
         hours: amount / rate,
@@ -401,7 +455,19 @@ function buildCategoryRows(
         label: t.notes,
         amountCad: t.amount_cad,
         hours: t.amount_cad / rate,
-      }));
+      }))
+      .concat(
+        additions.map((expense) => ({
+          id: expense.id,
+          dateKey: expense.dateKey,
+          label:
+            expense.description.trim() ||
+            `${CATEGORY_REGISTRY[expense.category].label} (added in demo)`,
+          amountCad: expense.amountCad,
+          hours: expense.amountCad / rate,
+        }))
+      )
+      .sort((a, b) => b.dateKey.localeCompare(a.dateKey));
     return {
       key: c.meta.key,
       label: c.meta.label,
@@ -409,8 +475,8 @@ function buildCategoryRows(
       icon: c.meta.icon,
       group: c.meta.group,
       essential: c.meta.essential,
-      monthlyAmountCad: c.amountCad,
-      monthlyHours: c.hours,
+      monthlyAmountCad: currentAmount,
+      monthlyHours: currentAmount / rate,
       previousMonthHours,
       threeMonthAverageHours,
       trend,
@@ -418,6 +484,29 @@ function buildCategoryRows(
       provenance: c.provenance,
     };
   });
+}
+
+/**
+ * The compact fixture stores one real calendar month. Navigation outside that
+ * month reuses its weekday-independent shift pattern as an explicit demo
+ * assumption so previous/next controls remain useful without pretending that
+ * invented dates came from the CSV.
+ */
+function recordsForMonth(worker: DemoWorker, monthStart: string) {
+  const monthKey = monthKeyOf(monthStart);
+  const direct = worker.shifts.filter(
+    (shift) => monthKeyOf(shift.work_date) === monthKey
+  );
+  if (direct.length > 0) return direct;
+
+  const dayCount = daysInMonth(monthStart);
+  return worker.shifts
+    .filter((shift) => Number(shift.work_date.slice(8, 10)) <= dayCount)
+    .map((shift) => ({
+      ...shift,
+      earnings_id: `${shift.earnings_id}-${monthKey}`,
+      work_date: `${monthKey}-${shift.work_date.slice(8, 10)}`,
+    }));
 }
 
 function workerOption(w: DemoWorker): WorkerOption {
@@ -446,9 +535,7 @@ export function buildLifePieceViewModel(
   const monthKey = monthKeyOf(monthStart);
   const monthDayCount = daysInMonth(monthStart);
 
-  const monthShiftRecords = worker.shifts.filter(
-    (s) => monthKeyOf(s.work_date) === monthKey
-  );
+  const monthShiftRecords = recordsForMonth(worker, monthStart);
   const datasetMonthHours = monthShiftRecords.reduce(
     (sum, s) => sum + s.hours_worked,
     0
@@ -466,7 +553,27 @@ export function buildLifePieceViewModel(
     input.assumptions.plannedCardPaymentCad,
     input.assumptions.extraCardPaymentCad
   );
-  const plan = buildMonthlyPlan(worker, rate, card.monthlyInterestCad);
+  const plan = buildMonthlyPlan(
+    worker,
+    rate,
+    card.monthlyInterestCad,
+    card.plannedPaymentCad
+  );
+  const monthAddedExpenses = input.addedExpenses.filter(
+    (expense) => monthKeyOf(expense.dateKey) === monthKey
+  );
+  const addedHours = monthAddedExpenses.reduce(
+    (sum, expense) => sum + expense.amountCad / rate,
+    0
+  );
+  const addedEssentialHours = monthAddedExpenses
+    .filter((expense) => CATEGORY_REGISTRY[expense.category].essential)
+    .reduce((sum, expense) => sum + expense.amountCad / rate, 0);
+  const addedPastPurchaseHours = monthAddedExpenses
+    .filter((expense) => !CATEGORY_REGISTRY[expense.category].essential)
+    .reduce((sum, expense) => sum + expense.amountCad / rate, 0);
+  const requiredHours = plan.requiredHours + addedHours;
+  const essentialsHours = plan.essentialsHours + addedEssentialHours;
 
   const shiftsByDate = new Map<string, ShiftViewModel>();
   for (const rec of monthShiftRecords) {
@@ -505,8 +612,8 @@ export function buildLifePieceViewModel(
     });
   }
 
-  const claimedHours = Math.min(plan.requiredHours, projectedMonthlyHours);
-  const stillYoursHours = projectedMonthlyHours - plan.requiredHours;
+  const claimedHours = Math.min(requiredHours, projectedMonthlyHours);
+  const stillYoursHours = projectedMonthlyHours - requiredHours;
 
   // The date the month's housing + essentials hours are finally covered.
   let cumulative = 0;
@@ -514,7 +621,7 @@ export function buildLifePieceViewModel(
   for (const day of days) {
     if (!day.shift) continue;
     cumulative += day.shift.hours;
-    if (cumulative >= plan.essentialsHours) {
+    if (cumulative >= essentialsHours) {
       essentialsCoveredDateKey = day.dateKey;
       break;
     }
@@ -529,10 +636,10 @@ export function buildLifePieceViewModel(
     claimedHours,
     stillYoursHours,
     surplusHours: stillYoursHours,
-    pastPurchaseHours: plan.pastPurchaseHours,
+    pastPurchaseHours: plan.pastPurchaseHours + addedPastPurchaseHours,
     interestHours: plan.interestHours,
     essentialsCoveredDateKey,
-    essentialsHours: plan.essentialsHours,
+    essentialsHours,
   };
 
   // ----- Week -----
@@ -546,7 +653,9 @@ export function buildLifePieceViewModel(
       continue;
     }
     // A shift from a neighbouring month can still fall inside this week.
-    const rec = worker.shifts.find((s) => s.work_date === key);
+    const rec = recordsForMonth(worker, startOfMonth(key)).find(
+      (shift) => shift.work_date === key
+    );
     if (rec) {
       weekShifts.push(
         buildShift(
@@ -617,15 +726,22 @@ export function buildLifePieceViewModel(
     month,
     week,
     day,
-    categories: buildCategoryRows(worker, plan, rate, monthKey),
+    categories: buildCategoryRows(
+      worker,
+      plan,
+      rate,
+      monthKey,
+      input.addedExpenses
+    ),
     card,
-    requiredMonthlyHours: plan.requiredHours,
+    requiredMonthlyHours: requiredHours,
     projectedMonthlyHours,
     whatIfHours: input.assumptions.whatIfPurchaseCad / rate,
     notes: [
       { label: "Worker profile, obligations and pay rate", provenance: "dataset" },
       { label: "Shift start times derived from shift type", provenance: "demo-assumption" },
       { label: "Projected monthly category spend", provenance: "demo-assumption" },
+      { label: "Calendar pattern outside June 2026", provenance: "demo-assumption" },
       { label: "Credit-card account and interest", provenance: "synthetic" },
     ],
   };

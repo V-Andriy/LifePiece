@@ -69,7 +69,13 @@ export function VerticalAllocation({
   return (
     <div className="flex flex-col overflow-hidden lp-surface ring-1 ring-black/10">
       {shift.slices.map((slice) => {
-        const height = slice.hours * pixelsPerHour;
+        const visibleHours = Math.max(
+          0,
+          Math.min(slice.toHours, shift.hours) -
+            Math.min(Math.max(slice.fromHours, 0), shift.hours)
+        );
+        if (visibleHours <= 0) return null;
+        const height = visibleHours * pixelsPerHour;
         const fg = textOn(slice.color);
         const share = shift.hours > 0 ? (slice.hours / shift.hours) * 100 : 0;
         return (
@@ -91,7 +97,7 @@ export function VerticalAllocation({
                       {slice.label}
                     </span>
                     <span className="shrink-0 font-mono text-[13px] tabular-nums">
-                      {formatWorkTime(slice.hours)}
+                      {formatWorkTime(visibleHours)}
                     </span>
                   </>
                 )}
@@ -101,7 +107,7 @@ export function VerticalAllocation({
               <div className="space-y-0.5">
                 <div className="font-semibold">{slice.label}</div>
                 <div>
-                  {formatMoney(slice.amountCad)} · {formatWorkTime(slice.hours)}
+                  {formatMoney(slice.amountCad)} · {formatWorkTime(visibleHours)} visible
                 </div>
                 <div className="opacity-80">
                   {share.toFixed(1)}% of this shift

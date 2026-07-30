@@ -153,9 +153,7 @@ export function LifePieceApp() {
 
   function onSelectSlice(slice: AllocationSlice) {
     if (slice.key === "still-yours" || slice.key === "interest") return;
-    const key = slice.key.startsWith("added-")
-      ? (vm.categories.find((c) => c.label === slice.label)?.key ?? null)
-      : (slice.key as SpendCategory);
+    const key = slice.categoryKey ?? (slice.key as SpendCategory);
     if (key && vm.categories.some((c) => c.key === key)) setDrillKey(key);
   }
 
@@ -338,10 +336,15 @@ export function LifePieceApp() {
         )}
 
         {/* Add expense + before/after */}
-        <section className="mt-8 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <section
+          id="expense-demo"
+          className="mt-8 grid scroll-mt-24 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
+        >
           <div className="lp-surface bg-white p-5 ring-1 ring-black/10">
             <SectionTitle hint="Lands on the day you are viewing">
-              Add an expense
+              {vm.day.dateKey === TODAY_KEY
+                ? "Add today's expense"
+                : `Add an expense to ${formatShortDate(vm.day.dateKey)}`}
             </SectionTitle>
             <div className="grid gap-3 sm:grid-cols-[110px_1fr]">
               <div>

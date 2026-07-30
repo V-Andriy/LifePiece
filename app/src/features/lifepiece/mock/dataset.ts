@@ -21,7 +21,7 @@ import type {
  * 31,726-row transaction file.
  */
 
-export const DEMO_NOW = "2026-06-09T11:20:00";
+export const DEMO_NOW = "2026-06-10T11:20:00";
 export const DEMO_MONTH_START = "2026-06-01";
 
 export interface WorkerPersona {
@@ -141,7 +141,7 @@ function obligation(
 }
 
 // ---------------------------------------------------------------------------
-// W-0065 — heaviest burden, default worker
+// W-0065 — heaviest burden
 // ---------------------------------------------------------------------------
 const w0065: DemoWorker = {
   record: {
@@ -578,7 +578,9 @@ const w0034: DemoWorker = {
 
 export const DEMO_WORKERS: DemoWorker[] = [w0065, w0001, w0097, w0034];
 
-export const DEFAULT_WORKER_ID = "W-0065";
+// Start with the worker who has visible breathing room so the first screen
+// immediately demonstrates the product's defining “your time starts” moment.
+export const DEFAULT_WORKER_ID = "W-0097";
 
 export function getDemoWorker(workerId: string): DemoWorker {
   return DEMO_WORKERS.find((w) => w.record.worker_id === workerId) ?? w0065;

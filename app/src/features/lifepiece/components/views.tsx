@@ -99,6 +99,16 @@ export function DayView({
     shift.timeStartsAtMinute !== null
       ? formatClock(shift.timeStartsAtMinute)
       : null;
+  const timeStartPiece = shift.pieces.find(
+    (piece) =>
+      shift.committedHours >= piece.workedFromHours - 1e-9 &&
+      shift.committedHours <= piece.workedToHours + 1e-9
+  );
+  const timeStartDay = timeStartPiece?.isContinuation
+    ? "tomorrow morning"
+    : shift.isToday
+      ? "today"
+      : "on this shift";
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -123,7 +133,7 @@ export function DayView({
               <h1 className="lp-h1 mt-2 text-[40px] text-white sm:text-[56px]">
                 Your time starts at{" "}
                 <span className="text-[#7af1dc]">{heroTime}</span>
-                {shift.isToday ? " today." : "."}
+                {` ${timeStartDay}.`}
               </h1>
             ) : (
               <h1 className="lp-h1 mt-2 text-[36px] text-white sm:text-[46px]">
@@ -158,6 +168,12 @@ export function DayView({
                   value={formatWorkTime(shift.overflowHours)}
                 />
               )}
+              <a
+                href="#expense-demo"
+                className="lp-pill inline-flex items-center bg-white px-4 py-2 text-[12px] font-bold text-[var(--brand-ink)] transition-colors hover:bg-[#d0f6f2]"
+              >
+                Add today&apos;s expense
+              </a>
             </div>
           </div>
         </div>
@@ -330,8 +346,12 @@ function DaySideRail({ vm }: { vm: LifePieceViewModel }) {
         sub={`${formatWorkTime(vm.requiredMonthlyHours)} already claimed`}
       />
       <StatTile
-        label="Time still yours this month"
-        value={formatWorkTime(vm.month.stillYoursHours)}
+        label={
+          vm.month.stillYoursHours >= 0
+            ? "Time still yours this month"
+            : "Projected time deficit"
+        }
+        value={formatWorkTime(Math.abs(vm.month.stillYoursHours))}
         tone={vm.month.stillYoursHours >= 0 ? "reward" : "cream"}
         sub={
           vm.month.stillYoursHours >= 0
@@ -607,8 +627,8 @@ export function MonthView({
           sub="Rent, essentials, past purchases, interest"
         />
         <StatTile
-          label="Still yours"
-          value={formatWorkTime(month.stillYoursHours)}
+          label={month.stillYoursHours >= 0 ? "Still yours" : "Time deficit"}
+          value={formatWorkTime(Math.abs(month.stillYoursHours))}
           tone={month.stillYoursHours >= 0 ? "reward" : "cream"}
           sub={
             month.surplusHours >= 0
@@ -638,18 +658,19 @@ export function MonthView({
         </span>
       </div>
 
-      <div className="lp-surface overflow-hidden bg-white ring-1 ring-black/10">
-        <div className="grid grid-cols-7 border-b border-black/10 bg-[var(--brand-hover)]">
-          {WEEKDAY_LABELS.map((d) => (
-            <div
-              key={d}
-              className="px-2 py-2 text-[11px] font-semibold tracking-[0.06em] text-black/50 uppercase"
-            >
-              {d}
-            </div>
-          ))}
-        </div>
-        <div className="grid grid-cols-7">
+      <div className="lp-surface overflow-x-auto bg-white ring-1 ring-black/10">
+        <div className="min-w-[820px]">
+          <div className="grid grid-cols-7 border-b border-black/10 bg-[var(--brand-hover)]">
+            {WEEKDAY_LABELS.map((d) => (
+              <div
+                key={d}
+                className="px-2 py-2 text-[11px] font-semibold tracking-[0.06em] text-black/50 uppercase"
+              >
+                {d}
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-7">
           {Array.from({ length: month.leadingBlanks }, (_, i) => (
             <div
               key={`blank-${i}`}
@@ -731,6 +752,7 @@ export function MonthView({
               </button>
             );
           })}
+          </div>
         </div>
       </div>
       <p className="text-[12px] text-black/55">

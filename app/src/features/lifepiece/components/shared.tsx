@@ -83,6 +83,7 @@ export function VerticalAllocation({
             <TooltipTrigger asChild>
               <button
                 type="button"
+                aria-label={`${slice.label}, ${formatWorkTime(visibleHours)} visible in this shift`}
                 onClick={() => onSelect?.(slice)}
                 style={{
                   height: `${Math.max(height, 3)}px`,

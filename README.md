@@ -56,13 +56,14 @@ These outputs are transparent estimates for reflection, not financial advice or 
 
 ## Demo profiles
 
-The prototype uses three purposefully contrasting profiles from completed April–June 2026 records. They demonstrate range; they are not population statistics.
+The interactive prototype uses four purposefully contrasting workers grounded in completed April–June 2026 records. Synthetic display names are used in the UI; the anonymized worker IDs remain visible. These profiles demonstrate range and are not population statistics.
 
-| Worker | Selection reason | Net pay / hours | Effective rate | Avg. work hours/month | Avg. debits/month |
-| --- | --- | ---: | ---: | ---: | ---: |
-| `W-0035` | Lowest observed effective rate | $4,958.47 / 399.1 h | $12.42/h | 133.03 h | $1,701.55 |
-| `W-0068` | Highest normalized recurring-obligation load | $11,620.99 / 415.5 h | $27.97/h | 138.50 h | $3,948.52 |
-| `W-0157` | Highest observed effective rate | $17,428.41 / 498.5 h | $34.96/h | 166.17 h | $4,069.72 |
+| Worker | Occupation and pay type | Effective net rate | Demonstrated context |
+| --- | --- | ---: | --- |
+| `W-0065` | Security guard · hourly | $22.47/h | One dependent, prepaid-card access, severe rent burden |
+| `W-0001` | Moving helper · daily | $21.04/h | Longer shifts, higher income volatility, severe rent burden |
+| `W-0097` | Gig delivery driver · gig | $29.27/h | Highest effective rate in the UI set, side-gig income, high rent burden |
+| `W-0034` | Gig delivery driver · gig | $16.41/h | Household of five with three dependents, low rent burden |
 
 ## Data and provenance
 
@@ -82,10 +83,16 @@ All inputs are local mock hackathon data in `data/`; no bank connection, credent
 ## Architecture
 
 ```text
-local mock CSVs -> deterministic TypeScript calculations -> typed view model
-                                                         -> Next.js interface
-                                                         -> custom shift allocation
+Interactive UI:
+annotated frontend fixtures -> replaceable mock adapter -> LifePieceViewModel
+                                                       -> Next.js interface
+                                                       -> custom shift allocation
+
+Calculation verification:
+normalized demo records -> separate domain calculation engine -> 12 assertions
 ```
+
+The interactive UI currently uses the replaceable mock adapter in `app/src/features/lifepiece/adapters/mockEngine.ts`. Components consume only its typed `LifePieceViewModel`, so the adapter can later be replaced without redesigning the interface. The separate engine in `app/src/lib/domain/lifepiece/engine.ts` is not yet connected to the UI; it is independently exercised by `app/scripts/verify-lifepiece.mjs`, which verifies 12 calculation assertions.
 
 - `app/` — Next.js App Router, React, and TypeScript application
 - `app/src/components/ui/` — small shadcn/Radix primitive layer
@@ -109,6 +116,7 @@ Open [http://localhost:3000](http://localhost:3000).
 Verify the project with:
 
 ```bash
+pnpm verify:lifepiece
 pnpm lint
 pnpm build
 ```

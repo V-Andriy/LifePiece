@@ -1,0 +1,13 @@
+.DS_Store
+**/.DS_Store
+**/.env
+**/.env.*
+**/node_modules/
+**/.next/
+**/coverage/
+**/*.tsbuildinfo
+
+# Local agent/workspace instructions are not submission artifacts.
+AGENTS.md
+.agents/
+.codex/
